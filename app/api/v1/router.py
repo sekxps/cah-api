@@ -1,0 +1,82 @@
+from dataclasses import dataclass
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.routing import APIRoute
+
+from app.api.schemas import EndpointInfo, ModuleInfo, ModulesResponse, ServiceInfo
+from app.core.security import require_api_key
+from app.modules.pharmacy.router import router as pharmacy_router
+from app.modules.reference.router import router as reference_router
+from app.modules.thai_medicine.router import router as thai_medicine_router
+
+
+@dataclass(frozen=True)
+class ModuleRegistration:
+    id: str
+    name: str
+    description: str
+    router: APIRouter
+
+
+# Register each implemented module here; the catalog uses this same registry.
+MODULES = (
+    ModuleRegistration(
+        id="reference",
+        name="Reference Data",
+        description="Departments and reference data shared across the hospital.",
+        router=reference_router,
+    ),
+    ModuleRegistration(
+        id="thai-medicine",
+        name="Thai Traditional Medicine",
+        description="Procedure counts and allocated billing revenue reports.",
+        router=thai_medicine_router,
+    ),
+    ModuleRegistration(
+        id="pharmacy",
+        name="Pharmacy",
+        description="Medication dispensing reports and prescriber category totals.",
+        router=pharmacy_router,
+    ),
+)
+
+router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_api_key)])
+
+
+@router.get(
+    "", response_model=ServiceInfo, tags=["API Directory"], summary="Get API version information"
+)
+def api_info(request: Request) -> ServiceInfo:
+    return ServiceInfo(name=request.app.title, version=request.app.version)
+
+
+@router.get(
+    "/modules",
+    response_model=ModulesResponse,
+    tags=["API Directory"],
+    summary="List available modules and endpoints",
+)
+def modules() -> ModulesResponse:
+    data = [
+        ModuleInfo(
+            id=module.id,
+            name=module.name,
+            description=module.description,
+            endpoints=[
+                EndpointInfo(
+                    method=method,
+                    path=router.prefix + route.path,
+                    summary=route.summary or route.name,
+                )
+                for route in module.router.routes
+                if isinstance(route, APIRoute) and route.include_in_schema
+                for method in sorted(route.methods)
+            ],
+        )
+        for module in MODULES
+    ]
+    return ModulesResponse(row_count=len(data), data=data)
+
+
+for module in MODULES:
+    router.include_router(module.router)
