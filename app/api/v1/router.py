@@ -5,6 +5,7 @@ from fastapi.routing import APIRoute
 
 from app.api.schemas import EndpointInfo, ModuleInfo, ModulesResponse, ServiceInfo
 from app.core.security import require_api_key
+from app.modules.ipd.router import router as ipd_router
 from app.modules.pharmacy.router import router as pharmacy_router
 from app.modules.reference.router import router as reference_router
 from app.modules.thai_medicine.router import router as thai_medicine_router
@@ -37,6 +38,12 @@ MODULES = (
         name="Pharmacy",
         description="Medication dispensing reports and prescriber category totals.",
         router=pharmacy_router,
+    ),
+    ModuleRegistration(
+        id="ipd",
+        name="Inpatient Care",
+        description="Inpatient discharge and bed occupancy indicators by month and coverage.",
+        router=ipd_router,
     ),
 )
 

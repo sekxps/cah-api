@@ -8,6 +8,7 @@ Available modules:
 - **Reference Data**: hospital department codes and names from `kskdepartment`.
 - **Thai Traditional Medicine**: procedure summaries and billing revenue allocation reports.
 - **Pharmacy**: herbal medicine dispensing totals by drug and prescriber category.
+- **Inpatient Care** groups IPD dashboard indicators by month and coverage.
 
 Only implemented modules appear in `/api/v1/modules`. See [Adding a module](docs/adding-module.md)
 to add outpatient, inpatient, or other hospital services, or extend the available modules.
@@ -76,9 +77,10 @@ permissions are not implemented.
 | GET | `/api/v1/reports/thai-medicine/summary` | Procedure, visit, patient, and base value totals | Yes |
 | GET | `/api/v1/reports/thai-medicine/details` | Revenue allocation by provider, procedure, organ, and coverage | Yes |
 | GET | `/api/v1/reports/pharmacy/herbal-medicines` | Herbal medicine dispensing by drug and prescriber category | Yes |
+| GET | `/api/v1/reports/ipd/dashboard` | Monthly IPD cases, patient days, occupancy, Sum AdjRW, and CMI | Yes |
 
 Swagger groups endpoints under **API Directory**, **Reference Data**,
-**Thai Traditional Medicine**, **Pharmacy**, and **Health**.
+**Thai Traditional Medicine**, **Pharmacy**, **Inpatient Care**, and **Health**.
 
 ### Reference data
 
@@ -99,6 +101,50 @@ The department response has this structure:
 
 Codes preserve leading zeros and can be used as report `main_dep` values.
 The endpoint returns all department records from `kskdepartment`, without filtering active status.
+
+### Inpatient dashboard
+
+Request one date range per fiscal year to populate the three-year comparison. For Buddhist
+fiscal year `Y`, use October 1 of Gregorian year `Y - 544` as the inclusive start date
+and October 1 of Gregorian year `Y - 543` as the exclusive end date. The shared
+`MAX_REPORT_DAYS` limit applies. `beds` is a positive integer with a default of 120.
+
+```powershell
+$headers = @{ 'X-API-Key' = 'YOUR_API_KEY' }
+$query = 'start_date=2025-10-01&end_date=2026-10-01&beds=120'
+Invoke-RestMethod "http://127.0.0.1:8000/api/v1/reports/ipd/dashboard?$query" -Headers $headers
+```
+
+The response includes `filters`, `row_count`, an overall `summary`, and one entry in
+`data` for each calendar month in the range, including empty months. Each entry
+contains `fiscal_year` in Buddhist Era, `month` from 1 to 12, the inclusive
+`start_date`, the exclusive `end_date`, and `stats`. Both `stats` and `summary`
+contain `calendar_days`, `bed_occupancy_rate`, hospital-wide `totals`, and
+`schemes` keyed by `UCS`, `OFC`, `SSS`, `LGO`, `PAY`, and `OTH`.
+Partial months use only the calendar days in the requested range.
+
+- `cases` counts inpatient stays by `ipt.dchdate`. `adj_rw` sums `ipt.adjrw`,
+  treating missing weights as zero.
+- `patient_days` sums `an_stat.los` for those discharges. When LOS is missing or
+  negative, it uses the admission and discharge dates, counting same-day stays
+  as one day and missing or reversed dates as zero. The full stay is assigned
+  to the discharge month.
+- `cmi` divides Sum AdjRW by cases. `average_length_of_stay` divides patient days
+  by cases. Both are zero when there are no cases.
+- `bed_occupancy_rate` is hospital-wide patient days × 100 ÷ (beds × calendar days).
+  This calculation follows the dashboard's discharge-based method. An ongoing stay
+  contributes to this indicator in its discharge month.
+- Coverage uses `ipt.pttype` and the linked `pttype` reference. The local self-pay
+  combination `A1` / `9100` with HIPDATA `A1` or `SSS` maps to `PAY`.
+  Other `A1` and `A9` groups and standard codes `6100`, `8100`, `8301`, and `8400`
+  map to `OTH`. The remaining groups use HIPDATA, with `WEL` grouped under `UCS`,
+  `SSI` under `SSS`, and unmatched codes under `OTH`.
+
+The dashboard can index the returned rows by `fiscal_year` and `month`.
+Map `stats.calendar_days` to `daysInMonth` and `stats.totals` fields `cases`,
+`patient_days`, and `adj_rw` to `totalCases`, `totalPatientDays`, and `totalAdjRw`.
+Within each scheme, use `adj_rw` for `adjRw` and `patient_days` for `patientDays`.
+All metric values are JSON numbers.
 
 ### Thai traditional medicine reports
 
@@ -250,6 +296,7 @@ app/
     thai_medicine/            # Thai traditional medicine reports
       sql/                    # Summary and detail queries
     pharmacy/                 # Herbal medicine dispensing reports and SQL
+    ipd/                      # Inpatient dashboard reports and SQL
 docs/adding-module.md          # Module development guide
 docs/herbal-medicines.md        # Herbal medicine filters, fields, and classification rules
 tests/                        # Synthetic fixtures and automated tests

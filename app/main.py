@@ -45,6 +45,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "description": "Procedure counts and allocated billing revenue reports.",
             },
             {"name": "Pharmacy", "description": "Medication dispensing and prescriber reports."},
+            {"name": "Inpatient Care", "description": "Inpatient dashboard indicators."},
             {"name": "Health", "description": "Application health and database readiness."},
         ],
         lifespan=lifespan,

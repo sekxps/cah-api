@@ -23,9 +23,9 @@ def test_catalog_matches_registered_openapi_routes(client, headers):
     response = client.get("/api/v1/modules", headers=headers)
     assert response.status_code == 200
     body = response.json()
-    assert body["row_count"] == 3
+    assert body["row_count"] == 4
     modules = {module["id"]: module for module in body["data"]}
-    assert set(modules) == {"reference", "thai-medicine", "pharmacy"}
+    assert set(modules) == {"reference", "thai-medicine", "pharmacy", "ipd"}
     schema = client.get("/openapi.json").json()
     for module in modules.values():
         assert module["endpoints"]
