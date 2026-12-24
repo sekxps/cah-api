@@ -6,7 +6,7 @@ database connections, and authentication support independent service and reporti
 Available modules:
 
 - **Reference Data**: hospital department codes and names from `kskdepartment`.
-- **Thai Traditional Medicine**: procedure summaries and billing revenue allocation reports.
+- **Thai Traditional Medicine** groups procedure activity, billing allocation, copay, and exclusions.
 - **Pharmacy**: herbal medicine dispensing totals by drug and prescriber category.
 - **Inpatient Care** groups IPD dashboard indicators by month and coverage.
 
@@ -60,7 +60,7 @@ Use HTTPS through a reverse proxy when deploying the service.
 ## Authentication
 
 Select **Authorize** in Swagger UI and enter the API key, or send the `X-API-Key` header.
-Every `/api/v1` endpoint requires this header. `/health/ready` also requires authentication.
+Every `/api/v1` and `/api/v2` endpoint requires this header. `/health/ready` also requires authentication.
 The current key grants access to all modules and departments; per-user and per-department
 permissions are not implemented.
 
@@ -76,6 +76,10 @@ permissions are not implemented.
 | GET | `/health/ready` | Database readiness using `SELECT 1` | Yes |
 | GET | `/api/v1/reports/thai-medicine/summary` | Procedure, visit, patient, and base value totals | Yes |
 | GET | `/api/v1/reports/thai-medicine/details` | Revenue allocation by provider, procedure, organ, and coverage | Yes |
+| GET | `/api/v2/reports/thai-medicine/summary` | Thai procedure totals and all-service reconciliation | Yes |
+| GET | `/api/v2/reports/thai-medicine/details` | Thai procedure billing allocation by provider, procedure, billing code, and coverage | Yes |
+| GET | `/api/v2/reports/thai-medicine/copay` | UC and SSS visit counts and net fees | Yes |
+| GET | `/api/v2/reports/thai-medicine/excluded-items` | Operation items outside the Thai procedure set | Yes |
 | GET | `/api/v1/reports/pharmacy/herbal-medicines` | Herbal medicine dispensing by drug and prescriber category | Yes |
 | GET | `/api/v1/reports/ipd/dashboard` | Monthly IPD cases, patient days, occupancy, Sum AdjRW, and CMI | Yes |
 
@@ -146,7 +150,7 @@ Map `stats.calendar_days` to `daysInMonth` and `stats.totals` fields `cases`,
 Within each scheme, use `adj_rw` for `adjRw` and `patient_days` for `patientDays`.
 All metric values are JSON numbers.
 
-### Thai traditional medicine reports
+### Thai traditional medicine reports (v1)
 
 Both reports accept the same query parameters:
 
@@ -218,6 +222,41 @@ Machine-readable `allocation_status` values are:
 Missing provider and procedure names use `Unspecified provider` and `Unspecified procedure`.
 Names originating in the hospital database, including Thai names, are returned as stored.
 The API does not translate or modify those source records.
+
+### Thai traditional medicine reports (v2)
+
+Send Gregorian `start_date` and `end_date` in `YYYY-MM-DD` format. Both dates are inclusive,
+so the same start and end date selects one day. The range is limited by `MAX_REPORT_DAYS`
+(366 by default). Set `main_dep` to the exact department code from `ovst.main_dep`,
+preserving leading zeros. Omit it or leave it blank for all departments. The date filter
+uses `health_med_service.service_date` and includes services linked to inpatient visits.
+
+```powershell
+$headers = @{ 'X-API-Key' = 'YOUR_API_KEY' }
+$query = 'start_date=2026-01-01&end_date=2026-01-31&main_dep=001'
+Invoke-RestMethod "http://127.0.0.1:8000/api/v2/reports/thai-medicine/copay?${query}&scope=thai_items" -Headers $headers
+```
+
+- `summary` returns a `data` object with counts, procedure minutes, and base values for
+  the selected Thai procedure items. The `all_*` fields include all services in the filter,
+  including services with no operation. `unmatched_services` counts services with no
+  matching visit record. `all_procedures` equals `total_procedures + excluded_procedures`.
+- `details` returns a row per provider, procedure, billing code, and coverage group.
+  The billed amount is allocated across all operations sharing that visit and billing code,
+  including operations outside the report dates and Thai procedure set. `issue_count`
+  counts operations with a missing visit number, billing code, or bill, or a package
+  weight of zero or less.
+- `copay` defaults to `scope=thai_items`, which requires at least one selected Thai
+  procedure on an eligible service. Use `scope=all_services` to include services with
+  any or zero operations. The report nets billing item `3002645` per visit before grouping
+  UC and SSS into positive and non-positive payment groups. `data` has four rows and
+  `summary` has the combined figures, with distinct patients counted across groups.
+  `avg_fee_per_visit` is null for an empty group.
+- `excluded-items` groups operations outside the Thai item set by operation and type,
+  including null operation IDs.
+
+Each response returns the applied `filters`. List responses include `row_count`.
+Monetary amounts and fee quantities are serialized as decimal strings.
 
 Version 0.3.0 changes allocation status values and fallback labels to English.
 Existing endpoint URLs and numeric calculations remain the same.

@@ -8,6 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.api.health import router as health_router
 from app.api.schemas import ServiceInfo
 from app.api.v1.router import router as api_router
+from app.api.v1.router import v2_reports_router
 from app.core.config import Settings
 from app.core.database import build_engine
 
@@ -31,8 +32,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version="0.5.0",
         description=(
             "Central hospital API for shared reference data, departmental services, and reports. "
-            "All /api/v1 endpoints require the X-API-Key header. "
-            "Report date ranges include start_date and exclude end_date."
+            "All /api/v1 and /api/v2 endpoints require the X-API-Key header. "
+            "Report date ranges include start_date. The v2 Thai medicine reports also include "
+            "end_date."
         ),
         openapi_tags=[
             {
@@ -42,7 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {"name": "Reference Data", "description": "Reference data shared across departments."},
             {
                 "name": "Thai Traditional Medicine",
-                "description": "Procedure counts and allocated billing revenue reports.",
+                "description": "Procedure activity, billing allocation, copay, and exclusions.",
             },
             {"name": "Pharmacy", "description": "Medication dispensing and prescriber reports."},
             {"name": "Inpatient Care", "description": "Inpatient dashboard indicators."},
@@ -74,6 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application.include_router(health_router)
     application.include_router(api_router)
+    application.include_router(v2_reports_router)
     return application
 
 

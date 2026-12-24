@@ -9,6 +9,7 @@ from app.modules.ipd.router import router as ipd_router
 from app.modules.pharmacy.router import router as pharmacy_router
 from app.modules.reference.router import router as reference_router
 from app.modules.thai_medicine.router import router as thai_medicine_router
+from app.modules.thai_medicine.router_v2 import router as thai_medicine_v2_router
 
 
 @dataclass(frozen=True)
@@ -17,6 +18,7 @@ class ModuleRegistration:
     name: str
     description: str
     router: APIRouter
+    v2_router: APIRouter | None = None
 
 
 # Register each implemented module here; the catalog uses this same registry.
@@ -30,8 +32,9 @@ MODULES = (
     ModuleRegistration(
         id="thai-medicine",
         name="Thai Traditional Medicine",
-        description="Procedure counts and allocated billing revenue reports.",
+        description="Procedure activity, billing allocation, copay, and exclusions.",
         router=thai_medicine_router,
+        v2_router=thai_medicine_v2_router,
     ),
     ModuleRegistration(
         id="pharmacy",
@@ -48,6 +51,7 @@ MODULES = (
 )
 
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_api_key)])
+v2_reports_router = APIRouter(prefix="/api/v2", dependencies=[Depends(require_api_key)])
 
 
 @router.get(
@@ -72,10 +76,15 @@ def modules() -> ModulesResponse:
             endpoints=[
                 EndpointInfo(
                     method=method,
-                    path=router.prefix + route.path,
+                    path=api_prefix + route.path,
                     summary=route.summary or route.name,
                 )
-                for route in module.router.routes
+                for api_prefix, module_router in (
+                    (router.prefix, module.router),
+                    (v2_reports_router.prefix, module.v2_router),
+                )
+                if module_router is not None
+                for route in module_router.routes
                 if isinstance(route, APIRoute) and route.include_in_schema
                 for method in sorted(route.methods)
             ],
@@ -87,3 +96,5 @@ def modules() -> ModulesResponse:
 
 for module in MODULES:
     router.include_router(module.router)
+    if module.v2_router is not None:
+        v2_reports_router.include_router(module.v2_router)

@@ -26,6 +26,14 @@ def test_catalog_matches_registered_openapi_routes(client, headers):
     assert body["row_count"] == 4
     modules = {module["id"]: module for module in body["data"]}
     assert set(modules) == {"reference", "thai-medicine", "pharmacy", "ipd"}
+    assert {
+        endpoint["path"]
+        for endpoint in modules["thai-medicine"]["endpoints"]
+        if endpoint["path"].startswith("/api/v2/")
+    } == {
+        f"/api/v2/reports/thai-medicine/{report}"
+        for report in ("summary", "details", "copay", "excluded-items")
+    }
     schema = client.get("/openapi.json").json()
     for module in modules.values():
         assert module["endpoints"]
@@ -56,7 +64,7 @@ def test_all_versioned_endpoints_require_authentication(client, filters, key):
     client.app.dependency_overrides[get_connection] = must_not_connect
     schema = client.get("/openapi.json").json()
     headers = {"X-API-Key": key} if key else {}
-    paths = [path for path in schema["paths"] if path.startswith("/api/v1")]
+    paths = [path for path in schema["paths"] if path.startswith(("/api/v1", "/api/v2"))]
     assert "/api/v1/reference/departments" in paths
     for path in paths:
         response = client.get(

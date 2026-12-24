@@ -6,7 +6,11 @@ from app.common.schemas import DateRangeFilters, ReportFilters
 
 
 def validate_report_range(request: Request, filters: DateRangeFilters) -> None:
-    if (filters.end_date - filters.start_date).days > request.app.state.settings.max_report_days:
+    validate_report_days(request, (filters.end_date - filters.start_date).days)
+
+
+def validate_report_days(request: Request, days: int) -> None:
+    if days > request.app.state.settings.max_report_days:
         raise HTTPException(
             status_code=422,
             detail=f"Date range must not exceed {request.app.state.settings.max_report_days} days",
