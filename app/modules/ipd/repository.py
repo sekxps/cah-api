@@ -11,8 +11,11 @@ from app.modules.ipd.schemas import (
     DashboardResponse,
     DischargeMetrics,
     MonthRow,
+    OverLosFilters,
+    OverLosResponse,
     PeriodMetrics,
     Scheme,
+    Stay,
 )
 
 DASHBOARD_SQL = text(
@@ -74,3 +77,16 @@ def get_dashboard(connection: Connection, filters: DashboardFilters) -> Dashboar
         list(groups_by_month.values()), (filters.end_date - filters.start_date).days, filters.beds
     )
     return DashboardResponse(filters=filters, row_count=len(data), summary=summary, data=data)
+
+
+OVER_LOS_SQL = text(
+    files("app.modules.ipd").joinpath("sql/over_los.sql").read_text(encoding="utf-8")
+)
+
+
+def get_over_los(connection: Connection, filters: OverLosFilters) -> OverLosResponse:
+    params = filters.model_dump()
+    params["min_days"] = float(filters.min_days)
+    rows = connection.execute(OVER_LOS_SQL, params).mappings()
+    stays = [Stay.model_validate(row) for row in rows]
+    return OverLosResponse(filters=filters, row_count=len(stays), data=stays)

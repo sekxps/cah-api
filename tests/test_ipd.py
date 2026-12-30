@@ -124,3 +124,21 @@ def test_partial_months_use_days_in_the_requested_range(client, headers, ipd_dat
 def test_invalid_dashboard_filters(client, headers, changes):
     response = client.get(PATH, params={**FISCAL_YEAR_2567, **changes}, headers=headers)
     assert response.status_code == 422
+
+
+def test_over_los(client, headers, ipd_database):
+    with ipd_database.begin() as conn:
+        for column in ("ward TEXT", "drg TEXT", "rw REAL"):
+            conn.exec_driver_sql(f"ALTER TABLE ipt ADD COLUMN {column}")
+        conn.exec_driver_sql("UPDATE ipt SET drg='04102', rw=1 WHERE an='vehicle'")
+    path = "/api/v1/reports/ipd/over-los"
+    params = {**FISCAL_YEAR_2567, "end_date": "2023-11-01", "min_days": 2.125}
+    result = client.get(path, params=params, headers=headers)
+    assert result.status_code == 200
+    assert result.headers["cache-control"] == "no-store"
+    assert result.json()["row_count"] == 1
+    assert result.json()["data"][0]["rw"] == 1
+    assert result.json()["data"][0]["adjrw"] is None
+    assert result.json()["data"][0]["drg"] == "04102"
+    assert result.json()["data"][0]["patient_days"] == 2.5
+    assert client.get(path, params={**params, "min_days": -1}, headers=headers).status_code == 422

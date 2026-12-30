@@ -1,12 +1,17 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import Connection
 
 from app.common.dependencies import validate_report_range
 from app.core.database import get_connection
 from app.modules.ipd import repository
-from app.modules.ipd.schemas import DashboardFilters, DashboardResponse
+from app.modules.ipd.schemas import (
+    DashboardFilters,
+    DashboardResponse,
+    OverLosFilters,
+    OverLosResponse,
+)
 
 router = APIRouter(prefix="/reports/ipd", tags=["Inpatient Care"])
 
@@ -32,3 +37,15 @@ def dashboard(
     connection: Annotated[Connection, Depends(get_connection)],
 ) -> DashboardResponse:
     return repository.get_dashboard(connection, filters)
+
+
+@router.get("/over-los", summary="Discharges with LOS strictly above min_days")
+def over_los(
+    request: Request,
+    response: Response,
+    filters: Annotated[OverLosFilters, Query()],
+    connection: Annotated[Connection, Depends(get_connection)],
+) -> OverLosResponse:
+    validate_report_range(request, filters)
+    response.headers["Cache-Control"] = "no-store"
+    return repository.get_over_los(connection, filters)

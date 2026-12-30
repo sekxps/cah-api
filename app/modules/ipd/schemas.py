@@ -67,3 +67,24 @@ class DashboardResponse(BaseModel):
     row_count: int
     summary: PeriodMetrics
     data: list[MonthRow]
+
+
+class OverLosFilters(DateRangeFilters):
+    min_days: DashboardNumber = Field(default=Decimal(0), ge=0, allow_inf_nan=False)
+
+
+class Stay(BaseModel):
+    an: str
+    discharge_date: date
+    drg: str | None
+    ward: str | None
+    insurance: str | None
+    rw: DashboardNumber | None
+    adjrw: DashboardNumber | None
+    patient_days: DashboardNumber
+
+
+class OverLosResponse(BaseModel):
+    filters: OverLosFilters
+    row_count: int
+    data: list[Stay]

@@ -82,6 +82,7 @@ permissions are not implemented.
 | GET | `/api/v2/reports/thai-medicine/excluded-items` | Operation items outside the Thai procedure set | Yes |
 | GET | `/api/v1/reports/pharmacy/herbal-medicines` | Herbal medicine dispensing by drug and prescriber category | Yes |
 | GET | `/api/v1/reports/ipd/dashboard` | Monthly IPD cases, patient days, occupancy, Sum AdjRW, and CMI | Yes |
+| GET | `/api/v1/reports/ipd/over-los` | Discharged stays above a minimum LOS, by AN | Yes |
 
 Swagger groups endpoints under **API Directory**, **Reference Data**,
 **Thai Traditional Medicine**, **Pharmacy**, **Inpatient Care**, and **Health**.
@@ -105,6 +106,19 @@ The department response has this structure:
 
 Codes preserve leading zeros and can be used as report `main_dep` values.
 The endpoint returns all department records from `kskdepartment`, without filtering active status.
+
+### Over-LOS
+
+`GET /api/v1/reports/ipd/over-los?start_date=2025-10-01&end_date=2026-10-01&min_days=5`
+uses the same API key and discharge date range as the dashboard. The end date is
+exclusive. The optional nonnegative `min_days` defaults to zero. Only stays
+strictly above this value are returned. LOS follows the dashboard fallback
+rules and stays without usable dates or LOS are excluded.
+
+The response contains `filters`, `row_count` and `data` with one row per AN.
+In addition to the dashboard schema, verify `ipt.ward`, `ipt.drg`, `ipt.rw`
+and `pttype.name` against the installed hospital database. Missing weights
+remain null. The CMI service applies DRG-specific thresholds after retrieval.
 
 ### Inpatient dashboard
 
